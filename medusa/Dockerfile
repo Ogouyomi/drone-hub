@@ -27,10 +27,14 @@ ENV NODE_ENV=production
 
 # Copy node_modules and build artifacts from builder
 COPY --from=base /app/node_modules ./node_modules
-# Medusa build outputs to .medusa/server per tsconfig.json
-COPY --from=base /app/.medusa/server ./.medusa/server
+# Medusa build outputs to .medusa/server and .medusa/admin
+COPY --from=base /app/.medusa ./.medusa
 COPY package.json ./package.json
-COPY medusa-config.ts ./medusa-config.ts
+# Copy TypeScript config and source for runtime compilation
+COPY --from=base /app/tsconfig.json ./tsconfig.json
+COPY --from=base /app/medusa-config.ts ./medusa-config.ts
+# Copy src directory for scripts and custom code
+COPY --from=base /app/src ./src
 
 # Expose Medusa default port
 EXPOSE 9000

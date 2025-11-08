@@ -28,7 +28,9 @@ export default async function seedDemoData({ container }: ExecArgs) {
   const salesChannelModuleService = container.resolve(Modules.SALES_CHANNEL);
   const storeModuleService = container.resolve(Modules.STORE);
 
-  const countries = ["gb", "de", "dk", "se", "fr", "es", "it"];
+  // Countries for France and USA regions
+  const franceCountries = ["fr"];
+  const usaCountries = ["us"];
 
   logger.info("Seeding store data...");
   const [store] = await storeModuleService.listStores();
@@ -74,20 +76,27 @@ export default async function seedDemoData({ container }: ExecArgs) {
     input: {
       regions: [
         {
-          name: "Europe",
+          name: "France",
           currency_code: "eur",
-          countries,
+          countries: franceCountries,
+          payment_providers: ["pp_system_default"],
+        },
+        {
+          name: "United States",
+          currency_code: "usd",
+          countries: usaCountries,
           payment_providers: ["pp_system_default"],
         },
       ],
     },
   });
-  const region = regionResult[0];
+  const franceRegion = regionResult[0];
+  const usaRegion = regionResult[1];
   logger.info("Finished seeding regions.");
 
   logger.info("Seeding tax regions...");
   await createTaxRegionsWorkflow(container).run({
-    input: countries.map((country_code) => ({
+    input: [...franceCountries, ...usaCountries].map((country_code) => ({
       country_code,
       provider_id: "tp_system"
     })),
@@ -101,10 +110,10 @@ export default async function seedDemoData({ container }: ExecArgs) {
     input: {
       locations: [
         {
-          name: "European Warehouse",
+          name: "Drone Hub Warehouse",
           address: {
-            city: "Copenhagen",
-            country_code: "DK",
+            city: "Paris",
+            country_code: "FR",
             address_1: "",
           },
         },
@@ -153,38 +162,23 @@ export default async function seedDemoData({ container }: ExecArgs) {
   }
 
   const fulfillmentSet = await fulfillmentModuleService.createFulfillmentSets({
-    name: "European Warehouse delivery",
+    name: "International Warehouse delivery",
     type: "shipping",
     service_zones: [
       {
-        name: "Europe",
+        name: "France",
         geo_zones: [
-          {
-            country_code: "gb",
-            type: "country",
-          },
-          {
-            country_code: "de",
-            type: "country",
-          },
-          {
-            country_code: "dk",
-            type: "country",
-          },
-          {
-            country_code: "se",
-            type: "country",
-          },
           {
             country_code: "fr",
             type: "country",
           },
+        ],
+      },
+      {
+        name: "United States",
+        geo_zones: [
           {
-            country_code: "es",
-            type: "country",
-          },
-          {
-            country_code: "it",
+            country_code: "us",
             type: "country",
           },
         ],
@@ -204,7 +198,7 @@ export default async function seedDemoData({ container }: ExecArgs) {
   await createShippingOptionsWorkflow(container).run({
     input: [
       {
-        name: "Standard Shipping",
+        name: "Standard Shipping - France",
         price_type: "flat",
         provider_id: "manual_manual",
         service_zone_id: fulfillmentSet.service_zones[0].id,
@@ -216,16 +210,12 @@ export default async function seedDemoData({ container }: ExecArgs) {
         },
         prices: [
           {
-            currency_code: "usd",
-            amount: 10,
-          },
-          {
             currency_code: "eur",
-            amount: 10,
+            amount: 1500, // 15 EUR
           },
           {
-            region_id: region.id,
-            amount: 10,
+            region_id: franceRegion.id,
+            amount: 1500,
           },
         ],
         rules: [
@@ -242,7 +232,7 @@ export default async function seedDemoData({ container }: ExecArgs) {
         ],
       },
       {
-        name: "Express Shipping",
+        name: "Express Shipping - France",
         price_type: "flat",
         provider_id: "manual_manual",
         service_zone_id: fulfillmentSet.service_zones[0].id,
@@ -254,16 +244,80 @@ export default async function seedDemoData({ container }: ExecArgs) {
         },
         prices: [
           {
-            currency_code: "usd",
-            amount: 10,
-          },
-          {
             currency_code: "eur",
-            amount: 10,
+            amount: 2500, // 25 EUR
           },
           {
-            region_id: region.id,
-            amount: 10,
+            region_id: franceRegion.id,
+            amount: 2500,
+          },
+        ],
+        rules: [
+          {
+            attribute: "enabled_in_store",
+            value: "true",
+            operator: "eq",
+          },
+          {
+            attribute: "is_return",
+            value: "false",
+            operator: "eq",
+          },
+        ],
+      },
+      {
+        name: "Standard Shipping - USA",
+        price_type: "flat",
+        provider_id: "manual_manual",
+        service_zone_id: fulfillmentSet.service_zones[1].id,
+        shipping_profile_id: shippingProfile.id,
+        type: {
+          label: "Standard",
+          description: "Ship in 2-3 days.",
+          code: "standard",
+        },
+        prices: [
+          {
+            currency_code: "usd",
+            amount: 1500, // 15 USD
+          },
+          {
+            region_id: usaRegion.id,
+            amount: 1500,
+          },
+        ],
+        rules: [
+          {
+            attribute: "enabled_in_store",
+            value: "true",
+            operator: "eq",
+          },
+          {
+            attribute: "is_return",
+            value: "false",
+            operator: "eq",
+          },
+        ],
+      },
+      {
+        name: "Express Shipping - USA",
+        price_type: "flat",
+        provider_id: "manual_manual",
+        service_zone_id: fulfillmentSet.service_zones[1].id,
+        shipping_profile_id: shippingProfile.id,
+        type: {
+          label: "Express",
+          description: "Ship in 24 hours.",
+          code: "express",
+        },
+        prices: [
+          {
+            currency_code: "usd",
+            amount: 2500, // 25 USD
+          },
+          {
+            region_id: usaRegion.id,
+            amount: 2500,
           },
         ],
         rules: [
@@ -323,19 +377,19 @@ export default async function seedDemoData({ container }: ExecArgs) {
     input: {
       product_categories: [
         {
-          name: "Shirts",
+          name: "Professional Drones",
           is_active: true,
         },
         {
-          name: "Sweatshirts",
+          name: "Consumer Drones",
           is_active: true,
         },
         {
-          name: "Pants",
+          name: "Racing Drones",
           is_active: true,
         },
         {
-          name: "Merch",
+          name: "Camera Drones",
           is_active: true,
         },
       ],
@@ -346,181 +400,69 @@ export default async function seedDemoData({ container }: ExecArgs) {
     input: {
       products: [
         {
-          title: "Medusa T-Shirt",
+          title: "DJI Mavic 3 Pro",
           category_ids: [
-            categoryResult.find((cat) => cat.name === "Shirts")!.id,
+            categoryResult.find((cat) => cat.name === "Professional Drones")!.id,
           ],
           description:
-            "Reimagine the feeling of a classic T-shirt. With our cotton T-shirts, everyday essentials no longer have to be ordinary.",
-          handle: "t-shirt",
-          weight: 400,
+            "Professional cinema camera drone with Hasselblad camera and 4/3 CMOS sensor. Perfect for aerial photography and videography.",
+          handle: "dji-mavic-3-pro",
+          metadata: {
+            commercialization_mode: "both",
+            sale_price_eur: 219900,
+            sale_price_usd: 239900,
+            rental_daily_rate_eur: 9900,
+            rental_daily_rate_usd: 10900,
+            title_en: "DJI Mavic 3 Pro",
+            title_fr: "DJI Mavic 3 Pro",
+            description_en: "Professional cinema camera drone with Hasselblad camera and 4/3 CMOS sensor. Perfect for aerial photography and videography.",
+            description_fr: "Drone caméra cinéma professionnel avec caméra Hasselblad et capteur CMOS 4/3. Parfait pour la photographie et la vidéographie aérienne.",
+          },
+          weight: 900,
           status: ProductStatus.PUBLISHED,
           shipping_profile_id: shippingProfile.id,
           images: [
             {
-              url: "https://medusa-public-images.s3.eu-west-1.amazonaws.com/tee-black-front.png",
-            },
-            {
-              url: "https://medusa-public-images.s3.eu-west-1.amazonaws.com/tee-black-back.png",
-            },
-            {
-              url: "https://medusa-public-images.s3.eu-west-1.amazonaws.com/tee-white-front.png",
-            },
-            {
-              url: "https://medusa-public-images.s3.eu-west-1.amazonaws.com/tee-white-back.png",
+              url: "https://images.unsplash.com/photo-1473968512647-3e447244af8f?w=800",
             },
           ],
           options: [
             {
-              title: "Size",
-              values: ["S", "M", "L", "XL"],
-            },
-            {
-              title: "Color",
-              values: ["Black", "White"],
+              title: "Type",
+              values: ["Purchase", "Rental"],
             },
           ],
           variants: [
             {
-              title: "S / Black",
-              sku: "SHIRT-S-BLACK",
+              title: "Purchase",
+              sku: "DRONE-MAVIC3-PURCHASE",
               options: {
-                Size: "S",
-                Color: "Black",
+                Type: "Purchase",
               },
               prices: [
                 {
-                  amount: 10,
+                  amount: 219900, // 2199 EUR
                   currency_code: "eur",
                 },
                 {
-                  amount: 15,
+                  amount: 239900, // 2399 USD
                   currency_code: "usd",
                 },
               ],
             },
             {
-              title: "S / White",
-              sku: "SHIRT-S-WHITE",
+              title: "Rental (per day)",
+              sku: "DRONE-MAVIC3-RENTAL",
               options: {
-                Size: "S",
-                Color: "White",
+                Type: "Rental",
               },
               prices: [
                 {
-                  amount: 10,
+                  amount: 9900, // 99 EUR per day
                   currency_code: "eur",
                 },
                 {
-                  amount: 15,
-                  currency_code: "usd",
-                },
-              ],
-            },
-            {
-              title: "M / Black",
-              sku: "SHIRT-M-BLACK",
-              options: {
-                Size: "M",
-                Color: "Black",
-              },
-              prices: [
-                {
-                  amount: 10,
-                  currency_code: "eur",
-                },
-                {
-                  amount: 15,
-                  currency_code: "usd",
-                },
-              ],
-            },
-            {
-              title: "M / White",
-              sku: "SHIRT-M-WHITE",
-              options: {
-                Size: "M",
-                Color: "White",
-              },
-              prices: [
-                {
-                  amount: 10,
-                  currency_code: "eur",
-                },
-                {
-                  amount: 15,
-                  currency_code: "usd",
-                },
-              ],
-            },
-            {
-              title: "L / Black",
-              sku: "SHIRT-L-BLACK",
-              options: {
-                Size: "L",
-                Color: "Black",
-              },
-              prices: [
-                {
-                  amount: 10,
-                  currency_code: "eur",
-                },
-                {
-                  amount: 15,
-                  currency_code: "usd",
-                },
-              ],
-            },
-            {
-              title: "L / White",
-              sku: "SHIRT-L-WHITE",
-              options: {
-                Size: "L",
-                Color: "White",
-              },
-              prices: [
-                {
-                  amount: 10,
-                  currency_code: "eur",
-                },
-                {
-                  amount: 15,
-                  currency_code: "usd",
-                },
-              ],
-            },
-            {
-              title: "XL / Black",
-              sku: "SHIRT-XL-BLACK",
-              options: {
-                Size: "XL",
-                Color: "Black",
-              },
-              prices: [
-                {
-                  amount: 10,
-                  currency_code: "eur",
-                },
-                {
-                  amount: 15,
-                  currency_code: "usd",
-                },
-              ],
-            },
-            {
-              title: "XL / White",
-              sku: "SHIRT-XL-WHITE",
-              options: {
-                Size: "XL",
-                Color: "White",
-              },
-              prices: [
-                {
-                  amount: 10,
-                  currency_code: "eur",
-                },
-                {
-                  amount: 15,
+                  amount: 10900, // 109 USD per day
                   currency_code: "usd",
                 },
               ],
@@ -533,95 +475,69 @@ export default async function seedDemoData({ container }: ExecArgs) {
           ],
         },
         {
-          title: "Medusa Sweatshirt",
+          title: "DJI Mini 4 Pro",
           category_ids: [
-            categoryResult.find((cat) => cat.name === "Sweatshirts")!.id,
+            categoryResult.find((cat) => cat.name === "Consumer Drones")!.id,
           ],
           description:
-            "Reimagine the feeling of a classic sweatshirt. With our cotton sweatshirt, everyday essentials no longer have to be ordinary.",
-          handle: "sweatshirt",
-          weight: 400,
+            "Lightweight and portable drone perfect for travel and everyday use. Features advanced obstacle avoidance and 4K HDR video.",
+          handle: "dji-mini-4-pro",
+          metadata: {
+            commercialization_mode: "both",
+            sale_price_eur: 79900,
+            sale_price_usd: 87900,
+            rental_daily_rate_eur: 3900,
+            rental_daily_rate_usd: 4500,
+            title_en: "DJI Mini 4 Pro",
+            title_fr: "DJI Mini 4 Pro",
+            description_en: "Lightweight and portable drone perfect for travel and everyday use. Features advanced obstacle avoidance and 4K HDR video.",
+            description_fr: "Drone léger et portable parfait pour les voyages et l'usage quotidien. Dispose d'un évitement d'obstacles avancé et vidéo 4K HDR.",
+          },
+          weight: 249,
           status: ProductStatus.PUBLISHED,
           shipping_profile_id: shippingProfile.id,
           images: [
             {
-              url: "https://medusa-public-images.s3.eu-west-1.amazonaws.com/sweatshirt-vintage-front.png",
-            },
-            {
-              url: "https://medusa-public-images.s3.eu-west-1.amazonaws.com/sweatshirt-vintage-back.png",
+              url: "https://images.unsplash.com/photo-1507582020474-9a35b7d455d9?w=800",
             },
           ],
           options: [
             {
-              title: "Size",
-              values: ["S", "M", "L", "XL"],
+              title: "Type",
+              values: ["Purchase", "Rental"],
             },
           ],
           variants: [
             {
-              title: "S",
-              sku: "SWEATSHIRT-S",
+              title: "Purchase",
+              sku: "DRONE-MINI4-PURCHASE",
               options: {
-                Size: "S",
+                Type: "Purchase",
               },
               prices: [
                 {
-                  amount: 10,
+                  amount: 79900, // 799 EUR
                   currency_code: "eur",
                 },
                 {
-                  amount: 15,
+                  amount: 87900, // 879 USD
                   currency_code: "usd",
                 },
               ],
             },
             {
-              title: "M",
-              sku: "SWEATSHIRT-M",
+              title: "Rental (per day)",
+              sku: "DRONE-MINI4-RENTAL",
               options: {
-                Size: "M",
+                Type: "Rental",
               },
               prices: [
                 {
-                  amount: 10,
+                  amount: 3900, // 39 EUR per day
                   currency_code: "eur",
                 },
                 {
-                  amount: 15,
-                  currency_code: "usd",
-                },
-              ],
-            },
-            {
-              title: "L",
-              sku: "SWEATSHIRT-L",
-              options: {
-                Size: "L",
-              },
-              prices: [
-                {
-                  amount: 10,
-                  currency_code: "eur",
-                },
-                {
-                  amount: 15,
-                  currency_code: "usd",
-                },
-              ],
-            },
-            {
-              title: "XL",
-              sku: "SWEATSHIRT-XL",
-              options: {
-                Size: "XL",
-              },
-              prices: [
-                {
-                  amount: 10,
-                  currency_code: "eur",
-                },
-                {
-                  amount: 15,
+                  amount: 4500, // 45 USD per day
                   currency_code: "usd",
                 },
               ],
@@ -634,95 +550,69 @@ export default async function seedDemoData({ container }: ExecArgs) {
           ],
         },
         {
-          title: "Medusa Sweatpants",
+          title: "DJI FPV Racing Drone",
           category_ids: [
-            categoryResult.find((cat) => cat.name === "Pants")!.id,
+            categoryResult.find((cat) => cat.name === "Racing Drones")!.id,
           ],
           description:
-            "Reimagine the feeling of classic sweatpants. With our cotton sweatpants, everyday essentials no longer have to be ordinary.",
-          handle: "sweatpants",
-          weight: 400,
+            "Experience high-speed FPV flight with this agile racing drone. Includes immersive goggles and intuitive motion controller.",
+          handle: "dji-fpv-racing",
+          metadata: {
+            commercialization_mode: "both",
+            sale_price_eur: 129900,
+            sale_price_usd: 139900,
+            rental_daily_rate_eur: 5900,
+            rental_daily_rate_usd: 6500,
+            title_en: "DJI FPV Racing Drone",
+            title_fr: "Drone de Course DJI FPV",
+            description_en: "Experience high-speed FPV flight with this agile racing drone. Includes immersive goggles and intuitive motion controller.",
+            description_fr: "Vivez le vol FPV à haute vitesse avec ce drone de course agile. Comprend des lunettes immersives et un contrôleur de mouvement intuitif.",
+          },
+          weight: 795,
           status: ProductStatus.PUBLISHED,
           shipping_profile_id: shippingProfile.id,
           images: [
             {
-              url: "https://medusa-public-images.s3.eu-west-1.amazonaws.com/sweatpants-gray-front.png",
-            },
-            {
-              url: "https://medusa-public-images.s3.eu-west-1.amazonaws.com/sweatpants-gray-back.png",
+              url: "https://images.unsplash.com/photo-1579829366248-204fe8413f31?w=800",
             },
           ],
           options: [
             {
-              title: "Size",
-              values: ["S", "M", "L", "XL"],
+              title: "Type",
+              values: ["Purchase", "Rental"],
             },
           ],
           variants: [
             {
-              title: "S",
-              sku: "SWEATPANTS-S",
+              title: "Purchase",
+              sku: "DRONE-FPV-PURCHASE",
               options: {
-                Size: "S",
+                Type: "Purchase",
               },
               prices: [
                 {
-                  amount: 10,
+                  amount: 129900, // 1299 EUR
                   currency_code: "eur",
                 },
                 {
-                  amount: 15,
+                  amount: 139900, // 1399 USD
                   currency_code: "usd",
                 },
               ],
             },
             {
-              title: "M",
-              sku: "SWEATPANTS-M",
+              title: "Rental (per day)",
+              sku: "DRONE-FPV-RENTAL",
               options: {
-                Size: "M",
+                Type: "Rental",
               },
               prices: [
                 {
-                  amount: 10,
+                  amount: 5900, // 59 EUR per day
                   currency_code: "eur",
                 },
                 {
-                  amount: 15,
-                  currency_code: "usd",
-                },
-              ],
-            },
-            {
-              title: "L",
-              sku: "SWEATPANTS-L",
-              options: {
-                Size: "L",
-              },
-              prices: [
-                {
-                  amount: 10,
-                  currency_code: "eur",
-                },
-                {
-                  amount: 15,
-                  currency_code: "usd",
-                },
-              ],
-            },
-            {
-              title: "XL",
-              sku: "SWEATPANTS-XL",
-              options: {
-                Size: "XL",
-              },
-              prices: [
-                {
-                  amount: 10,
-                  currency_code: "eur",
-                },
-                {
-                  amount: 15,
+                  amount: 6500, // 65 USD per day
                   currency_code: "usd",
                 },
               ],
@@ -735,95 +625,69 @@ export default async function seedDemoData({ container }: ExecArgs) {
           ],
         },
         {
-          title: "Medusa Shorts",
+          title: "Autel EVO II Pro",
           category_ids: [
-            categoryResult.find((cat) => cat.name === "Merch")!.id,
+            categoryResult.find((cat) => cat.name === "Camera Drones")!.id,
           ],
           description:
-            "Reimagine the feeling of classic shorts. With our cotton shorts, everyday essentials no longer have to be ordinary.",
-          handle: "shorts",
-          weight: 400,
+            "Professional aerial camera drone with 6K video capability and 360° obstacle avoidance. Ideal for cinematography.",
+          handle: "autel-evo-ii-pro",
+          metadata: {
+            commercialization_mode: "both",
+            sale_price_eur: 169900,
+            sale_price_usd: 184900,
+            rental_daily_rate_eur: 7900,
+            rental_daily_rate_usd: 8500,
+            title_en: "Autel EVO II Pro",
+            title_fr: "Autel EVO II Pro",
+            description_en: "Professional aerial camera drone with 6K video capability and 360° obstacle avoidance. Ideal for cinematography.",
+            description_fr: "Drone caméra aérienne professionnel avec capacité vidéo 6K et évitement d'obstacles 360°. Idéal pour la cinématographie.",
+          },
+          weight: 1127,
           status: ProductStatus.PUBLISHED,
           shipping_profile_id: shippingProfile.id,
           images: [
             {
-              url: "https://medusa-public-images.s3.eu-west-1.amazonaws.com/shorts-vintage-front.png",
-            },
-            {
-              url: "https://medusa-public-images.s3.eu-west-1.amazonaws.com/shorts-vintage-back.png",
+              url: "https://images.unsplash.com/photo-1508614589041-895b88991e3e?w=800",
             },
           ],
           options: [
             {
-              title: "Size",
-              values: ["S", "M", "L", "XL"],
+              title: "Type",
+              values: ["Purchase", "Rental"],
             },
           ],
           variants: [
             {
-              title: "S",
-              sku: "SHORTS-S",
+              title: "Purchase",
+              sku: "DRONE-EVO2-PURCHASE",
               options: {
-                Size: "S",
+                Type: "Purchase",
               },
               prices: [
                 {
-                  amount: 10,
+                  amount: 169900, // 1699 EUR
                   currency_code: "eur",
                 },
                 {
-                  amount: 15,
+                  amount: 184900, // 1849 USD
                   currency_code: "usd",
                 },
               ],
             },
             {
-              title: "M",
-              sku: "SHORTS-M",
+              title: "Rental (per day)",
+              sku: "DRONE-EVO2-RENTAL",
               options: {
-                Size: "M",
+                Type: "Rental",
               },
               prices: [
                 {
-                  amount: 10,
+                  amount: 7900, // 79 EUR per day
                   currency_code: "eur",
                 },
                 {
-                  amount: 15,
-                  currency_code: "usd",
-                },
-              ],
-            },
-            {
-              title: "L",
-              sku: "SHORTS-L",
-              options: {
-                Size: "L",
-              },
-              prices: [
-                {
-                  amount: 10,
-                  currency_code: "eur",
-                },
-                {
-                  amount: 15,
-                  currency_code: "usd",
-                },
-              ],
-            },
-            {
-              title: "XL",
-              sku: "SHORTS-XL",
-              options: {
-                Size: "XL",
-              },
-              prices: [
-                {
-                  amount: 10,
-                  currency_code: "eur",
-                },
-                {
-                  amount: 15,
+                  amount: 8500, // 85 USD per day
                   currency_code: "usd",
                 },
               ],

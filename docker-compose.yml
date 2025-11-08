@@ -35,7 +35,7 @@ services:
       - ./.env
     environment:
       # Database
-      DATABASE_URL: ${DATABASE_URL:-postgresql://medusa:medusa@db:5432/medusa}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://medusa:medusa@db:5432/medusa?sslmode=disable}
       # CORS
       STORE_CORS: ${STORE_CORS:-http://localhost:3000}
       ADMIN_CORS: ${ADMIN_CORS:-http://localhost:7001}
